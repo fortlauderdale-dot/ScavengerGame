@@ -5,10 +5,10 @@ const LEVEL = {
   "word": "",
   "note": "You found us!",
   "sprites": [
-    { "id": "family", "name": "Us (You, Wife & Ella)", "src": "images/sprites/family.png", "x": 30, "y": 55, "w": 5 },
-    { "id": "nala", "name": "Nala", "src": "images/sprites/nala.png", "x": 45, "y": 55, "w": 3 },
-    { "id": "eevee", "name": "Eevee", "src": "images/sprites/eevee.png", "x": 55, "y": 55, "w": 2.5 },
-    { "id": "falafel", "name": "Falafel", "src": "images/sprites/falafel.png", "x": 70, "y": 55, "w": 3 }
+    { "id": "family", "name": "Us (You, Wife & Ella)", "src": "images/sprites/family.png", "x": 30, "y": 55, "w": 2.5 },
+    { "id": "nala", "name": "Nala", "src": "images/sprites/nala.png", "x": 45, "y": 55, "w": 1.6 },
+    { "id": "eevee", "name": "Eevee", "src": "images/sprites/eevee.png", "x": 55, "y": 55, "w": 1.2 },
+    { "id": "falafel", "name": "Falafel", "src": "images/sprites/falafel.png", "x": 70, "y": 55, "w": 1.6 }
   ],
   "groups": [
     { "icon": "🎡", "name": "Category 1", "items": [] },
