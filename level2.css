@@ -20,3 +20,7 @@ body.setup #bonus, body.setup #list, body.setup #group, body.setup #secret, body
 #panel textarea { width: 100%; height: 90px; -webkit-user-select: text; user-select: text; }
 #who { display: flex; gap: 6px; }
 #who button { flex: 1; padding: 8px 0; }
+#tabs button { font-size: 12px; line-height: 1.15; padding: 8px 2px; color: #fdf3dd; }
+#tabs button.on { color: #2e211a; }
+#group { display: none; }
+body.setup #tabs { margin-bottom: 2px; }

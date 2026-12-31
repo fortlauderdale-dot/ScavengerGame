@@ -54,8 +54,7 @@
       const b = document.createElement('button');
       const mine = all.filter(o => o.gi === i), done = mine.length && mine.every(o => found[o.id]);
       b.className = (i === tab ? 'on ' : '') + (done ? 'clear' : '');
-      b.textContent = g.icon;
-      b.setAttribute('aria-label', g.name);
+      b.textContent = g.name;
       b.onclick = () => { tab = i; renderList(); api.changed(); };
       $('tabs').appendChild(b);
     });
@@ -102,6 +101,11 @@
       ctx.fillStyle = 'rgba(60,35,20,.22)';
       ctx.beginPath(); ctx.ellipse(x, y + h * .47, w * .42, h * .06, 0, 0, Math.PI * 2); ctx.fill();
       ctx.drawImage(s.art, ...s.box, x - w / 2, y - h / 2, w, h);
+      for (const outline of s.data.front || []) {
+        ctx.save(); ctx.beginPath();
+        for (const [a, b] of outline) ctx.lineTo(a / 100 * W, b / 100 * H);
+        ctx.clip(); ctx.drawImage(picture, 0, 0, W, H); ctx.restore();
+      }
       if (!setup && found[s.data.id]) ring(x, y, Math.max(w, h) / 2 + 3, '#fff36b');
     }
     if (!setup) for (const o of items()) if (found[o.id]) ring(px(o.t), py(o.t), pw(o.t.r) + 3, '#fff36b');
@@ -140,7 +144,11 @@
       if (!s.art || found[s.data.id]) continue;
       const [w, h] = size(s);
       if (Math.abs(x - px(s.data)) <= Math.max(w * .45, slack) && Math.abs(y - py(s.data)) <= Math.max(h * .48, slack)) {
-        found[s.data.id] = true; save(); renderList(); draw();
+        found[s.data.id] = true;
+        // a list item circled on top of this sprite counts too
+        for (const o of items()) if (Math.abs(px(o.t) - px(s.data)) <= w / 2 && Math.abs(py(o.t) - py(s.data)) <= h / 2) found[o.id] = true;
+        save(); renderList(); draw();
+        if (items().every(o => found[o.id])) setTimeout(() => $('done').hidden = false, 600);
         sounds[s.data.id]?.();
         if (s.data.id === 'family') { $('notetext').textContent = LEVEL.note; $('note').hidden = false; }
         return;
