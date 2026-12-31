@@ -1,6 +1,6 @@
 // Only loaded by level2.html?setup=true
 (() => {
-  const api = window.hunt, DRAFT = 'wife_hunt_setup';
+  const api = window.hunt, DRAFT = 'wife_hunt_setup_' + document.body.dataset.world;
   const base = JSON.stringify(LEVEL);
   // keep unsaved work across reloads, unless config.js has changed since
   try {

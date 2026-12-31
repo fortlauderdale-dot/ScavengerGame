@@ -6,11 +6,11 @@
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Scavenger Hunt</title>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="level2.css?3">
+<link rel="stylesheet" href="style.css?4">
 </head>
-<body>
+<body data-world="level2">
 <header>
+  <a id="home" class="button" href="./">Home</a>
   <h1 id="count"></h1>
   <div id="secret" aria-label="Secret message"></div>
   <button id="more" aria-label="Menu">&#8943;</button>
@@ -32,6 +32,6 @@
 <div id="note" hidden><div><h2 id="notetext"></h2><button id="close">Close</button></div></div>
 <div id="done" hidden><div><h2>You found them all!</h2><button id="keep">Close</button></div></div>
 <script>document.write('<script src="config.js?' + Date.now() + '"><\/script>');</script>
-<script>document.write('<script src="level2.js?' + Date.now() + '"><\/script>');</script>
+<script>document.write('<script src="game.js?' + Date.now() + '"><\/script>');</script>
 </body>
 </html>

@@ -1,118 +1,200 @@
 (() => {
-  const W = 1344, H = 756, STORE = 'scavenger-v5';
-  const canvas = document.getElementById('scene'), ctx = canvas.getContext('2d');
-  const stage = document.getElementById('stage'), list = document.getElementById('list');
-  const tabs = document.getElementById('tabs'), count = document.getElementById('count');
-  const menu = document.getElementById('menu'), done = document.getElementById('done');
+  const W = 1344, KEY = 'wife_hunt_progress', WORLD = document.body.dataset.world;
+  const setup = new URLSearchParams(location.search).get('setup') === 'true';
+  const $ = id => document.getElementById(id);
+  const canvas = $('scene'), ctx = canvas.getContext('2d'), stage = $('stage');
   const picture = new Image();
-  const items = GROUPS.flatMap((g, group) => g.items.map(([name, ...spots]) => ({ name, spots, group })));
+  let H = 756, cover = 1, min = 1, view = { s: 1, x: 0, y: 0 }, tab = 0, marks = [];
+  let found = load(), shown = null;
 
-  let found = load(), tab = 0, marks = [], view = { s: 1, x: 0, y: 0 }, min = 1;
+  const items = () => LEVEL.groups.flatMap((g, gi) => g.items.map((t, i) => ({ t, gi, id: `${gi}:${t.name}` }))).filter(o => o.t.name && o.t.x != null);
+  const spots = t => [[t.x, t.y, t.r], ...(t.also || [])];
+  const px = t => t.x / 100 * W, py = t => t.y / 100 * H, pw = v => v / 100 * W;
 
-  function save() { try { localStorage.setItem(STORE, JSON.stringify(found)); } catch (e) {} }
-  function load() {
-    try {
-      const f = JSON.parse(localStorage.getItem(STORE));
-      if (f && typeof f === 'object') return f;
-    } catch (e) {}
-    return {};
+  function store() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function load() { return store()[WORLD] || {}; }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ ...store(), [WORLD]: found })); } catch (e) {} }
+
+  // Each sprite is trimmed to what is visible, and the white sticker edge is peeled off so it sits in the crowd.
+  function prepare(sprite) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.width; c.height = img.height;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(img, 0, 0);
+        const data = g.getImageData(0, 0, c.width, c.height), d = data.data, w = c.width, h = c.height;
+        const clear = (x, y) => x < 0 || y < 0 || x >= w || y >= h || d[(y * w + x) * 4 + 3] < 40;
+        for (let pass = 0; pass < Math.ceil(Math.max(w, h) / 120); pass++) {
+          const peel = [];
+          for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+            const k = (y * w + x) * 4;
+            if (d[k + 3] >= 40 && Math.min(d[k], d[k + 1], d[k + 2]) > 205 && (clear(x - 1, y) || clear(x + 1, y) || clear(x, y - 1) || clear(x, y + 1))) peel.push(k);
+          }
+          for (const k of peel) d[k + 3] = 0;
+        }
+        g.putImageData(data, 0, 0);
+        let x0 = w, y0 = h, x1 = 0, y1 = 0;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!clear(x, y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        sprite.art = c; sprite.box = [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+        resolve();
+      };
+      img.onerror = resolve;
+      img.src = sprite.src;
+    });
   }
-  const total = () => items.filter(t => found[t.name]).length;
+  const sprites = LEVEL.sprites.map(s => ({ data: s, src: s.src }));
+  const size = s => { const w = pw(s.data.w); return [w, w * s.box[3] / s.box[2]]; };
 
   function renderList() {
-    count.textContent = `${total()} / ${items.length}`;
-    tabs.innerHTML = '';
-    GROUPS.forEach((g, i) => {
+    const all = items();
+    const counted = all.length ? all : LEVEL.sprites.map(s => ({ id: s.id }));
+    $('count').textContent = `${counted.filter(o => found[o.id]).length} / ${counted.length}`;
+    // categories show up once they have items (setup always shows them)
+    const used = LEVEL.groups.map((g, i) => setup || all.some(o => o.gi === i));
+    if (!used[tab]) tab = Math.max(used.indexOf(true), 0);
+    $('tabs').hidden = !used.includes(true);
+    $('tabs').innerHTML = '';
+    LEVEL.groups.forEach((g, i) => {
+      if (!used[i]) return;
       const b = document.createElement('button');
-      const left = items.filter(t => t.group === i && !found[t.name]).length;
-      b.className = (i === tab ? 'on ' : '') + (left ? '' : 'clear');
-      b.textContent = g.icon;
-      b.setAttribute('aria-label', g.name);
-      b.onclick = () => { tab = i; renderList(); };
-      tabs.appendChild(b);
+      const mine = all.filter(o => o.gi === i), done = mine.length && mine.every(o => found[o.id]);
+      b.className = (i === tab ? 'on ' : '') + (done ? 'clear' : '');
+      b.textContent = g.name;
+      b.onclick = () => { tab = i; renderList(); api.changed(); };
+      $('tabs').appendChild(b);
     });
-    document.getElementById('group').textContent = GROUPS[tab].name;
-    list.innerHTML = '';
-    for (const t of items.filter(t => t.group === tab)) {
+    $('group').textContent = LEVEL.groups[tab].name;
+    fill($('list'), all.filter(o => o.gi === tab).map(o => [o.t.name, found[o.id]]));
+    fill($('family'), LEVEL.sprites.map(s => [s.name, found[s.id]]));
+    renderSecret(all);
+  }
+  function fill(ul, rows) {
+    ul.innerHTML = '';
+    for (const [name, got] of rows) {
       const li = document.createElement('li');
-      li.textContent = t.name;
-      li.className = found[t.name] ? 'found' : '';
-      list.appendChild(li);
+      li.textContent = name; li.className = got ? 'found' : '';
+      ul.appendChild(li);
     }
+  }
+  function renderSecret(all) {
+    const open = LEVEL.groups.map((g, i) => { const m = all.filter(o => o.gi === i); return m.length > 0 && m.every(o => found[o.id]); });
+    $('secret').innerHTML = '';
+    open.forEach((yes, i) => {
+      const span = document.createElement('span');
+      span.textContent = yes ? (LEVEL.word[i] || '').toUpperCase() : '';
+      if (yes && shown && !shown[i]) span.className = 'new';
+      $('secret').appendChild(span);
+    });
+    shown = open;
   }
 
   function clamp() {
     const w = stage.clientWidth, h = stage.clientHeight;
-    view.s = Math.min(Math.max(view.s, min), Math.max(min * 6, 4));
+    view.s = Math.min(Math.max(view.s, min), cover * 5);
     const sw = W * view.s, sh = H * view.s;
     view.x = sw <= w ? (w - sw) / 2 : Math.min(0, Math.max(w - sw, view.x));
     view.y = sh <= h ? (h - sh) / 2 : Math.min(0, Math.max(h - sh, view.y));
   }
-
   function draw() {
     const dpr = window.devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, stage.clientWidth, stage.clientHeight);
     ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.x, dpr * view.y);
-    ctx.drawImage(picture, 0, 0, W, H);
-    for (const t of items) if (found[t.name]) {
-      const [x, y, r] = t.spots[found[t.name] - 1] || t.spots[0];
-      ring(x, y, r + 3, '#fff36b');
+    if (picture.naturalWidth) ctx.drawImage(picture, 0, 0, W, H);
+    for (const s of sprites) if (s.art) {
+      const [w, h] = size(s), x = px(s.data), y = py(s.data);
+      ctx.fillStyle = 'rgba(60,35,20,.22)';
+      ctx.beginPath(); ctx.ellipse(x, y + h * .47, w * .42, h * .06, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(s.art, ...s.box, x - w / 2, y - h / 2, w, h);
+      for (const outline of s.data.front || []) {
+        ctx.save(); ctx.beginPath();
+        for (const [a, b] of outline) ctx.lineTo(a / 100 * W, b / 100 * H);
+        ctx.clip(); ctx.drawImage(picture, 0, 0, W, H); ctx.restore();
+      }
+      if (!setup && found[s.data.id]) ring(x, y, Math.max(w, h) / 2 + 3, '#fff36b');
+    }
+    if (!setup) for (const o of items()) if (found[o.id]) {
+      const [a, b, r] = spots(o.t)[found[o.id] - 1] || spots(o.t)[0];
+      // a sprite already has its own circle
+      if (!sprites.some(s => s.art && found[s.data.id] && Math.abs(a / 100 * W - px(s.data)) <= size(s)[0] / 2 && Math.abs(b / 100 * H - py(s.data)) <= size(s)[1] / 2)) ring(a / 100 * W, b / 100 * H, pw(r) + 3, '#fff36b');
     }
     for (const m of marks) ring(m.x, m.y, m.r, m.c);
+    api.overlay();
   }
   function ring(x, y, r, color) {
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(40,20,10,.8)'; ctx.stroke();
     ctx.lineWidth = 3; ctx.strokeStyle = color; ctx.stroke();
   }
-
   function flash(mark, ms) {
     marks.push(mark); draw();
     setTimeout(() => { marks = marks.filter(m => m !== mark); draw(); }, ms);
   }
 
-  function resize() {
-    const dpr = window.devicePixelRatio || 1, w = stage.clientWidth, h = stage.clientHeight;
-    canvas.width = w * dpr; canvas.height = h * dpr;
-    min = Math.min(w / W, h / H);
-    clamp(); draw();
+  // sounds are generated in the browser, so there are no audio files
+  let audio;
+  function tone(at, from, to, length, type, volume = .25) {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+    o.type = type;
+    o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + length);
+    g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(volume, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + length);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + length);
   }
-  function fit() { view.s = Math.max(stage.clientWidth / W, stage.clientHeight / H); view.x = (stage.clientWidth - W * view.s) / 2; view.y = 0; clamp(); }
+  const sounds = {
+    nala() { tone(0, 320, 120, .16, 'sawtooth'); tone(.24, 340, 120, .18, 'sawtooth'); },
+    eevee() { tone(0, 650, 1150, .09, 'square', .12); tone(.14, 700, 1250, .1, 'square', .12); },
+    falafel() { tone(0, 520, 900, .25, 'triangle'); tone(.24, 900, 430, .45, 'triangle'); },
+    family() { [523, 659, 784, 1047].forEach((f, i) => tone(i * .12, f, f, .7, 'sine')); }
+  };
 
-  function zoomAt(px, py, factor) {
-    const before = view.s;
-    view.s *= factor; clamp();
-    const k = view.s / before;
-    view.x = px - (px - view.x) * k; view.y = py - (py - view.y) * k;
-    clamp(); draw();
-  }
-
-  function tap(px, py) {
-    const x = (px - view.x) / view.s, y = (py - view.y) / view.s;
-    let best = null, near = Infinity;
-    for (const t of items) {
-      if (found[t.name]) continue;
-      t.spots.forEach(([sx, sy, r], i) => {
-        const d = Math.hypot(sx - x, sy - y);
-        if (d <= Math.max(r, 13 / view.s) && d < near) { best = { t, i }; near = d; }
+  function tap(sx, sy) {
+    const x = (sx - view.x) / view.s, y = (sy - view.y) / view.s, slack = 12 / view.s;
+    for (const s of sprites) {
+      if (!s.art || found[s.data.id]) continue;
+      const [w, h] = size(s);
+      if (Math.abs(x - px(s.data)) <= Math.max(w * .45, slack) && Math.abs(y - py(s.data)) <= Math.max(h * .48, slack)) {
+        found[s.data.id] = true;
+        // a list item circled on top of this sprite counts too
+        for (const o of items()) if (Math.abs(px(o.t) - px(s.data)) <= w / 2 && Math.abs(py(o.t) - py(s.data)) <= h / 2) found[o.id] = true;
+        save(); renderList(); draw();
+        if (items().length && items().every(o => found[o.id])) setTimeout(() => $('done').hidden = false, 600);
+        sounds[s.data.id]?.();
+        if (s.data.id === 'family') { $('notetext').textContent = LEVEL.note; $('note').hidden = false; }
+        return;
+      }
+    }
+    let best = null, near = Infinity, spot = 0;
+    for (const o of items()) {
+      if (found[o.id]) continue;
+      spots(o.t).forEach(([a, c, r], i) => {
+        const d = Math.hypot(a / 100 * W - x, c / 100 * H - y);
+        if (d <= Math.max(pw(r), 13 / view.s) && d < near) { best = o; near = d; spot = i + 1; }
       });
     }
     if (!best) { flash({ x, y, r: 14 / view.s, c: '#ff6b5e' }, 350); return; }
-    found[best.t.name] = best.i + 1; tab = best.t.group;
-    save(); renderList(); draw();
-    if (total() === items.length) setTimeout(() => done.hidden = false, 600);
+    found[best.id] = spot; tab = best.gi; save(); renderList(); draw();
+    if (items().length && items().every(o => found[o.id])) setTimeout(() => $('done').hidden = false, 600);
   }
 
-  // one finger drags, two fingers pinch, a still touch is a tap
+  function zoomAt(x, y, factor) {
+    const before = view.s;
+    view.s *= factor; clamp();
+    const k = view.s / before;
+    view.x = x - (x - view.x) * k; view.y = y - (y - view.y) * k;
+    clamp(); draw();
+  }
   const fingers = new Map();
-  let moved = 0;
+  let moved = 0, held = null;
   const at = e => { const b = canvas.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
+  const world = p => ({ x: (p.x - view.x) / view.s / W * 100, y: (p.y - view.y) / view.s / H * 100 });
   canvas.addEventListener('pointerdown', e => {
     canvas.setPointerCapture(e.pointerId);
-    if (!fingers.size) moved = 0; else moved = 99;
+    if (e.type === 'pointerdown' && window.AudioContext) { audio ||= new AudioContext(); audio.resume(); }
+    if (!fingers.size) { moved = 0; held = api.grab(world(at(e))); } else { moved = 99; held = null; }
     fingers.set(e.pointerId, at(e));
-    menu.hidden = true;
+    $('menu').hidden = true;
   });
   canvas.addEventListener('pointermove', e => {
     const old = fingers.get(e.pointerId);
@@ -125,6 +207,8 @@
       const was = Math.hypot(old.x - o.x, old.y - o.y), is = Math.hypot(now.x - o.x, now.y - o.y);
       view.x += (now.x - old.x) / 2; view.y += (now.y - old.y) / 2;
       if (was > 0) zoomAt((now.x + o.x) / 2, (now.y + o.y) / 2, is / was);
+    } else if (held) {
+      held((now.x - old.x) / view.s / W * 100, (now.y - old.y) / view.s / H * 100); draw();
     } else {
       view.x += now.x - old.x; view.y += now.y - old.y; clamp(); draw();
     }
@@ -132,7 +216,9 @@
   const lift = e => {
     const p = fingers.get(e.pointerId);
     fingers.delete(e.pointerId);
-    if (p && e.type === 'pointerup' && !fingers.size && moved < 10) tap(p.x, p.y);
+    if (held) api.changed();
+    if (p && e.type === 'pointerup' && !fingers.size && moved < 10) setup ? api.tap(world(p)) : tap(p.x, p.y);
+    if (!fingers.size) held = null;
   };
   canvas.addEventListener('pointerup', lift);
   canvas.addEventListener('pointercancel', lift);
@@ -141,32 +227,66 @@
     const p = at(e); zoomAt(p.x, p.y, Math.exp(-e.deltaY * .0015));
   }, { passive: false });
 
-  document.getElementById('more').onclick = () => menu.hidden = !menu.hidden;
-  document.getElementById('hint').onclick = () => {
-    menu.hidden = true;
-    const left = items.filter(t => !found[t.name]);
-    const t = left.find(t => t.group === tab) || left[0];
-    if (!t) return;
-    tab = t.group; renderList();
-    const [x, y] = t.spots[0];
-    view.s = Math.max(view.s, min * 3);
-    view.x = stage.clientWidth / 2 - x * view.s; view.y = stage.clientHeight / 2 - y * view.s;
+  $('more').onclick = () => $('menu').hidden = !$('menu').hidden;
+  $('close').onclick = () => $('note').hidden = true;
+  $('keep').onclick = () => $('done').hidden = true;
+  $('hint').onclick = () => {
+    $('menu').hidden = true;
+    const left = items().filter(o => !found[o.id]);
+    const o = left.find(o => o.gi === tab) || left[0];
+    if (!o) return;
+    tab = o.gi; renderList();
+    view.s = Math.max(view.s, cover * 2.5);
+    view.x = stage.clientWidth / 2 - px(o.t) * view.s; view.y = stage.clientHeight / 2 - py(o.t) * view.s;
     clamp();
-    flash({ x: x + 18, y: y - 14, r: 70, c: '#ffffff' }, 1800);
+    flash({ x: px(o.t) + 18, y: py(o.t) - 14, r: 70, c: '#ffffff' }, 1800);
   };
-  function restart() {
-    found = {}; tab = 0; marks = []; done.hidden = menu.hidden = true;
+  $('over').onclick = () => {
+    found = {}; shown = null; tab = 0; $('menu').hidden = true;
     save(); renderList(); fit(); draw();
-  }
-  document.getElementById('over').onclick = restart;
-  document.getElementById('again').onclick = restart;
-
-  let ready = false;
-  new ResizeObserver(() => { if (ready) resize(); }).observe(stage);
-  picture.onload = () => {
-    ready = true;
-    renderList(); resize(); fit(); draw();
-    if (total() === items.length) done.hidden = false;
   };
-  picture.src = 'images/level1-beach.jpg';
+
+  function fit() {
+    view.s = cover; view.x = (stage.clientWidth - W * cover) / 2; view.y = 0; clamp();
+  }
+  function resize() {
+    const dpr = window.devicePixelRatio || 1, w = stage.clientWidth, h = stage.clientHeight;
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    min = Math.min(w / W, h / H); cover = Math.max(w / W, h / H);
+    clamp(); draw();
+  }
+
+  // setup.js replaces these when ?setup=true
+  const api = {
+    grab: () => null, tap() {}, changed() {}, overlay() {},
+    W, sprites, size, draw, renderList, ring, ctx,
+    focus(x, y) {
+      view.s = cover * 3; clamp();
+      view.x = stage.clientWidth / 2 - x / 100 * W * view.s; view.y = stage.clientHeight / 2 - y / 100 * H * view.s;
+      clamp(); draw();
+    },
+    get H() { return H; }, get tab() { return tab; }
+  };
+
+  function start() {
+    Promise.all(sprites.map(prepare)).then(() => {
+      let ready = false;
+      const go = () => {
+        if (picture.naturalWidth) H = W * picture.naturalHeight / picture.naturalWidth;
+        ready = true;
+        renderList(); resize(); fit(); draw();
+      };
+      new ResizeObserver(() => { if (ready) resize(); }).observe(stage);
+      picture.onload = picture.onerror = go;
+      picture.src = LEVEL.image;
+    });
+  }
+
+  if (setup) {
+    window.hunt = api;
+    const script = document.createElement('script');
+    script.src = 'setup.js?' + Date.now();
+    script.onload = start;
+    document.body.appendChild(script);
+  } else start();
 })();
