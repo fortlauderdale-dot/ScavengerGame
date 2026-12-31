@@ -21,7 +21,7 @@ const GROUPS = [
     ['Single lost flip-flop', [812, 232, 9]],
   ]},
   { icon: '❤️', name: 'Family', items: [
-    ['Falafel (Tabby Cat)', [357, 734, 20], [178, 650, 18]],
+    ['Falafel (Tabby Cat)', [357, 734, 20]],
     ['You, Your Wife & Ella', [605, 372, 30]],
     ['Nala', [937, 535, 22]],
     ['Eevee', [176, 247, 14]],
