@@ -1,7 +1,7 @@
 // Level 2. Open level2.html?setup=true, arrange everything, then paste the exported text over this file.
 // x and y are percentages of the picture. w (sprite width) and r (tap circle) are percentages of its width.
 const LEVEL = {
-  "image": "images/level2-carnival.png",
+  "image": "images/level2-carnival.jpg",
   "word": "",
   "note": "You found us!",
   "sprites": [
