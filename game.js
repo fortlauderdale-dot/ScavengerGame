@@ -1,5 +1,5 @@
 (() => {
-  const W = 1344, H = 756, STORE = 'scavenger-v2';
+  const W = 1344, H = 756, STORE = 'scavenger-v3';
   const canvas = document.getElementById('scene'), ctx = canvas.getContext('2d');
   const stage = document.getElementById('stage'), list = document.getElementById('list');
   const tabs = document.getElementById('tabs'), count = document.getElementById('count');
@@ -95,7 +95,7 @@
       if (found[t.name]) continue;
       t.spots.forEach(([sx, sy, r], i) => {
         const d = Math.hypot(sx - x, sy - y);
-        if (d <= Math.max(r, 18 / view.s) && d < near) { best = { t, i }; near = d; }
+        if (d <= Math.max(r, 13 / view.s) && d < near) { best = { t, i }; near = d; }
       });
     }
     if (!best) { flash({ x, y, r: 14 / view.s, c: '#ff6b5e' }, 350); return; }
