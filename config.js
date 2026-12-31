@@ -487,33 +487,8 @@ const LEVEL = {
   ],
   "groups": [
     {
-      "name": "Loved Ones",
-      "items": [
-        {
-          "name": "Falafel",
-          "x": 59.33,
-          "y": 52.53,
-          "r": 1.2
-        },
-        {
-          "name": "Eevee",
-          "x": 35.6,
-          "y": 15.05,
-          "r": 1.2
-        },
-        {
-          "name": "Nala",
-          "x": 82.26,
-          "y": 72.64,
-          "r": 1.2
-        },
-        {
-          "name": "Us",
-          "x": 83.34,
-          "y": 36.01,
-          "r": 1.2
-        }
-      ]
+      "name": "Category 1",
+      "items": []
     },
     {
       "name": "Category 2",

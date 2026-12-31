@@ -48,9 +48,15 @@
 
   function renderList() {
     const all = items();
-    $('count').textContent = `${all.filter(o => found[o.id]).length} / ${all.length}`;
+    const counted = all.length ? all : LEVEL.sprites.map(s => ({ id: s.id }));
+    $('count').textContent = `${counted.filter(o => found[o.id]).length} / ${counted.length}`;
+    // categories show up once they have items (setup always shows them)
+    const used = LEVEL.groups.map((g, i) => setup || all.some(o => o.gi === i));
+    if (!used[tab]) tab = Math.max(used.indexOf(true), 0);
+    $('tabs').hidden = !used.includes(true);
     $('tabs').innerHTML = '';
     LEVEL.groups.forEach((g, i) => {
+      if (!used[i]) return;
       const b = document.createElement('button');
       const mine = all.filter(o => o.gi === i), done = mine.length && mine.every(o => found[o.id]);
       b.className = (i === tab ? 'on ' : '') + (done ? 'clear' : '');
@@ -148,7 +154,7 @@
         // a list item circled on top of this sprite counts too
         for (const o of items()) if (Math.abs(px(o.t) - px(s.data)) <= w / 2 && Math.abs(py(o.t) - py(s.data)) <= h / 2) found[o.id] = true;
         save(); renderList(); draw();
-        if (items().every(o => found[o.id])) setTimeout(() => $('done').hidden = false, 600);
+        if (items().length && items().every(o => found[o.id])) setTimeout(() => $('done').hidden = false, 600);
         sounds[s.data.id]?.();
         if (s.data.id === 'family') { $('notetext').textContent = LEVEL.note; $('note').hidden = false; }
         return;
@@ -162,7 +168,7 @@
     }
     if (!best) { flash({ x, y, r: 14 / view.s, c: '#ff6b5e' }, 350); return; }
     found[best.id] = true; tab = best.gi; save(); renderList(); draw();
-    if (items().every(o => found[o.id])) setTimeout(() => $('done').hidden = false, 600);
+    if (items().length && items().every(o => found[o.id])) setTimeout(() => $('done').hidden = false, 600);
   }
 
   function zoomAt(x, y, factor) {
