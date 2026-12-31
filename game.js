@@ -16,8 +16,9 @@
   function save() { try { localStorage.setItem(KEY, JSON.stringify({ ...store(), [WORLD]: found })); } catch (e) {} }
 
   // Each sprite is trimmed to what is visible, and the white sticker edge is peeled off so it sits in the crowd.
-  function prepare(sprite) {
-    return new Promise(resolve => {
+  const art = {}, loading = {};
+  function prepare(src) {
+    return loading[src] ||= new Promise(resolve => {
       const img = new Image();
       img.onload = () => {
         const c = document.createElement('canvas');
@@ -37,15 +38,28 @@
         g.putImageData(data, 0, 0);
         let x0 = w, y0 = h, x1 = 0, y1 = 0;
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!clear(x, y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-        sprite.art = c; sprite.box = [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+        art[src] = { art: c, box: [x0, y0, x1 - x0 + 1, y1 - y0 + 1] };
         resolve();
       };
       img.onerror = resolve;
-      img.src = sprite.src;
+      img.src = src;
     });
   }
   const sprites = LEVEL.sprites.map(s => ({ data: s, src: s.src }));
   const size = s => { const w = pw(s.data.w); return [w, w * s.box[3] / s.box[2]]; };
+  const itemSize = t => { const b = art[t.src]?.box, w = pw(t.w); return [w, b ? w * b[3] / b[2] : w]; };
+  function paint(a, x, y, w, h) {
+    ctx.fillStyle = 'rgba(60,35,20,.22)';
+    ctx.beginPath(); ctx.ellipse(x, y + h * .47, w * .42, h * .06, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.drawImage(a.art, ...a.box, x - w / 2, y - h / 2, w, h);
+  }
+  function redrawFront(outlines) {
+    for (const outline of outlines || []) {
+      ctx.save(); ctx.beginPath();
+      for (const [a, b] of outline) ctx.lineTo(a / 100 * W, b / 100 * H);
+      ctx.clip(); ctx.drawImage(picture, 0, 0, W, H); ctx.restore();
+    }
+  }
 
   function renderList() {
     const all = items();
@@ -103,20 +117,20 @@
     ctx.clearRect(0, 0, stage.clientWidth, stage.clientHeight);
     ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.x, dpr * view.y);
     if (picture.naturalWidth) ctx.drawImage(picture, 0, 0, W, H);
+    // sprites that are list items (setup also shows ones without a name yet)
+    for (const t of LEVEL.groups.flatMap(g => g.items)) if (t.src && t.x != null && art[t.src] && (setup || t.name)) {
+      paint(art[t.src], px(t), py(t), ...itemSize(t));
+      redrawFront(t.front);
+    }
     for (const s of sprites) if (s.art) {
       const [w, h] = size(s), x = px(s.data), y = py(s.data);
-      ctx.fillStyle = 'rgba(60,35,20,.22)';
-      ctx.beginPath(); ctx.ellipse(x, y + h * .47, w * .42, h * .06, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.drawImage(s.art, ...s.box, x - w / 2, y - h / 2, w, h);
-      for (const outline of s.data.front || []) {
-        ctx.save(); ctx.beginPath();
-        for (const [a, b] of outline) ctx.lineTo(a / 100 * W, b / 100 * H);
-        ctx.clip(); ctx.drawImage(picture, 0, 0, W, H); ctx.restore();
-      }
+      paint(s, x, y, w, h);
+      redrawFront(s.data.front);
       if (!setup && found[s.data.id]) ring(x, y, Math.max(w, h) / 2 + 3, '#fff36b');
     }
     if (!setup) for (const o of items()) if (found[o.id]) {
       const [a, b, r] = spots(o.t)[found[o.id] - 1] || spots(o.t)[0];
+      if (o.t.src) { ring(a / 100 * W, b / 100 * H, Math.max(...itemSize(o.t)) / 2 + 3, '#fff36b'); continue; }
       // a sprite already has its own circle
       if (!sprites.some(s => s.art && found[s.data.id] && Math.abs(a / 100 * W - px(s.data)) <= size(s)[0] / 2 && Math.abs(b / 100 * H - py(s.data)) <= size(s)[1] / 2)) ring(a / 100 * W, b / 100 * H, pw(r) + 3, '#fff36b');
     }
@@ -157,7 +171,7 @@
       if (Math.abs(x - px(s.data)) <= Math.max(w * .45, slack) && Math.abs(y - py(s.data)) <= Math.max(h * .48, slack)) {
         found[s.data.id] = true;
         // a list item circled on top of this sprite counts too
-        for (const o of items()) if (Math.abs(px(o.t) - px(s.data)) <= w / 2 && Math.abs(py(o.t) - py(s.data)) <= h / 2) found[o.id] = true;
+        for (const o of items()) if (!o.t.src && Math.abs(px(o.t) - px(s.data)) <= w / 2 && Math.abs(py(o.t) - py(s.data)) <= h / 2) found[o.id] = true;
         save(); renderList(); draw();
         if (items().length && items().every(o => found[o.id])) setTimeout(() => $('done').hidden = false, 600);
         sounds[s.data.id]?.();
@@ -168,6 +182,11 @@
     let best = null, near = Infinity, spot = 0;
     for (const o of items()) {
       if (found[o.id]) continue;
+      if (o.t.src) {
+        const [w, h] = itemSize(o.t), d = Math.hypot(px(o.t) - x, py(o.t) - y);
+        if (Math.abs(px(o.t) - x) <= Math.max(w * .45, slack) && Math.abs(py(o.t) - y) <= Math.max(h * .48, slack) && d < near) { best = o; near = d; spot = 1; }
+        continue;
+      }
       spots(o.t).forEach(([a, c, r], i) => {
         const d = Math.hypot(a / 100 * W - x, c / 100 * H - y);
         if (d <= Math.max(pw(r), 13 / view.s) && d < near) { best = o; near = d; spot = i + 1; }
@@ -259,7 +278,15 @@
   // setup.js replaces these when ?setup=true
   const api = {
     grab: () => null, tap() {}, changed() {}, overlay() {},
-    W, sprites, size, draw, renderList, ring, ctx,
+    W, sprites, size, draw, renderList, ring, ctx, art, itemSize,
+    load: src => prepare(src).then(draw),
+    setTab(i) { tab = i; renderList(); },
+    // where on the picture a screen point is, or null if it's off the picture
+    point(cx, cy) {
+      const b = canvas.getBoundingClientRect(), p = world({ x: cx - b.left, y: cy - b.top });
+      const inside = cx >= b.left && cx <= b.right && cy >= b.top && cy <= b.bottom;
+      return inside && p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= 100 ? p : null;
+    },
     focus(x, y) {
       view.s = cover * 3; clamp();
       view.x = stage.clientWidth / 2 - x / 100 * W * view.s; view.y = stage.clientHeight / 2 - y / 100 * H * view.s;
@@ -269,7 +296,9 @@
   };
 
   function start() {
-    Promise.all(sprites.map(prepare)).then(() => {
+    const added = LEVEL.groups.flatMap(g => g.items).filter(t => t.src).map(t => t.src);
+    Promise.all([...sprites.map(s => s.src), ...added].map(prepare)).then(() => {
+      for (const s of sprites) Object.assign(s, art[s.src]);
       let ready = false;
       const go = () => {
         if (picture.naturalWidth) H = W * picture.naturalHeight / picture.naturalWidth;
