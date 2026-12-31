@@ -1,5 +1,5 @@
 (() => {
-  const W = 1344, H = 756, STORE = 'scavenger-v3';
+  const W = 1344, H = 756, STORE = 'scavenger-v4';
   const canvas = document.getElementById('scene'), ctx = canvas.getContext('2d');
   const stage = document.getElementById('stage'), list = document.getElementById('list');
   const tabs = document.getElementById('tabs'), count = document.getElementById('count');
