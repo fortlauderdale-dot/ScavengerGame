@@ -168,5 +168,5 @@
     renderList(); resize(); fit(); draw();
     if (total() === items.length) done.hidden = false;
   };
-  picture.src = 'scene.jpg';
+  picture.src = 'images/level1-beach.jpg';
 })();
