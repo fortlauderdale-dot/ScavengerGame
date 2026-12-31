@@ -10,19 +10,23 @@
 </head>
 <body>
 <header>
-  <h1 id="level"></h1>
+  <h1 id="count"></h1>
   <button id="more" aria-label="Menu">&#8943;</button>
   <div id="menu" hidden>
     <button id="hint">Hint</button>
-    <button id="fresh">New scene</button>
+    <button id="over">Start over</button>
   </div>
 </header>
 <main id="stage"><canvas id="scene"></canvas></main>
-<ul id="list"></ul>
+<footer>
+  <nav id="tabs"></nav>
+  <h2 id="group"></h2>
+  <ul id="list"></ul>
+</footer>
 <div id="done" hidden>
   <div>
     <h2>You found them all!</h2>
-    <button id="next">Next</button>
+    <button id="again">Play again</button>
   </div>
 </div>
 <script src="items.js"></script>

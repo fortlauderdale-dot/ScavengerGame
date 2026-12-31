@@ -1,127 +1,49 @@
 (() => {
-  const W = 1000, H = 1500, PER_ROUND = 10, STORE = 'scavenger-v1';
-  const SCENES = [
-    { name: 'Attic', base: '#8a6644', line: '#6f4f32', pattern: 'boards' },
-    { name: 'Garden', base: '#5c8250', line: '#76a05f', pattern: 'grass' },
-    { name: 'Beach', base: '#d9bd86', line: '#c4a46a', pattern: 'sand' },
-  ];
+  const W = 1344, H = 756, STORE = 'scavenger-v2';
   const canvas = document.getElementById('scene'), ctx = canvas.getContext('2d');
   const stage = document.getElementById('stage'), list = document.getElementById('list');
+  const tabs = document.getElementById('tabs'), count = document.getElementById('count');
   const menu = document.getElementById('menu'), done = document.getElementById('done');
-  const names = Object.keys(ITEMS), images = {};
-  const world = document.createElement('canvas');
-  world.width = W * 1.5; world.height = H * 1.5;
-  const wctx = world.getContext('2d');
+  const picture = new Image();
+  const items = GROUPS.flatMap((g, group) => g.items.map(([name, ...spots]) => ({ name, spots, group })));
 
-  const svg = n => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 100 100">${ITEMS[n]}</svg>`;
-  const url = n => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg(n));
+  let found = load(), tab = 0, marks = [], view = { s: 1, x: 0, y: 0 }, min = 1;
 
-  function rng(seed) {
-    return () => {
-      seed = (seed + 0x6D2B79F5) | 0;
-      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-  function shuffle(a, rand) {
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(rand() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  }
-
-  let state, targets = [], marks = [], view = { s: 1, x: 0, y: 0 }, min = 1;
-
-  function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(found)); } catch (e) {} }
   function load() {
     try {
-      const s = JSON.parse(localStorage.getItem(STORE));
-      if (s && Number.isInteger(s.seed) && Array.isArray(s.found)) return s;
+      const f = JSON.parse(localStorage.getItem(STORE));
+      if (f && typeof f === 'object') return f;
     } catch (e) {}
-    return null;
+    return {};
   }
-  const newSeed = () => Math.floor(Math.random() * 1e9);
-
-  function background(scene, rand) {
-    wctx.fillStyle = scene.base; wctx.fillRect(0, 0, W, H);
-    wctx.strokeStyle = scene.line; wctx.lineCap = 'round';
-    if (scene.pattern === 'boards') {
-      wctx.lineWidth = 4;
-      for (let y = 0, row = 0; y <= H; y += 90, row++) {
-        wctx.beginPath(); wctx.moveTo(0, y); wctx.lineTo(W, y); wctx.stroke();
-        for (let x = (row % 2) * 170; x < W; x += 340) {
-          wctx.beginPath(); wctx.moveTo(x, y); wctx.lineTo(x, y + 90); wctx.stroke();
-        }
-      }
-    } else {
-      const grass = scene.pattern === 'grass';
-      wctx.lineWidth = grass ? 3 : 4;
-      for (let i = 0; i < 3500; i++) {
-        const x = rand() * W, y = rand() * H;
-        wctx.beginPath(); wctx.moveTo(x, y);
-        wctx.lineTo(x + (rand() - .5) * 8, y - (grass ? 8 + rand() * 12 : 1));
-        wctx.stroke();
-      }
-    }
-  }
-
-  function stamp(o) {
-    wctx.save();
-    wctx.translate(o.x, o.y); wctx.rotate(o.a);
-    wctx.shadowColor = 'rgba(30,18,10,.45)'; wctx.shadowBlur = 7; wctx.shadowOffsetY = 5;
-    wctx.drawImage(images[o.n], -o.d / 2, -o.d / 2, o.d, o.d);
-    wctx.restore();
-  }
-
-  function build() {
-    const rand = rng(state.seed), scene = SCENES[state.level % SCENES.length];
-    const pool = shuffle(names.slice(), rand);
-    const wanted = pool.slice(0, PER_ROUND), clutter = pool.slice(PER_ROUND);
-    let bag = [];
-    const next = () => (bag.length ? bag : (bag = shuffle(clutter.slice(), rand))).pop();
-    const piece = (x, y, n = next()) => ({ n, x, y, d: 72 + rand() * 30, a: (rand() - .5) * 2.2 });
-
-    // one target per cell so they are spread across the whole scene
-    const cells = shuffle([...Array(12).keys()], rand).slice(0, PER_ROUND);
-    targets = wanted.map((n, i) => {
-      const cx = cells[i] % 3, cy = Math.floor(cells[i] / 3);
-      return piece(70 + cx * 287 + rand() * 285, 70 + cy * 340 + rand() * 340, n);
-    });
-    const clear = (o, k) => targets.every(t => Math.hypot(t.x - o.x, t.y - o.y) > (t.d + o.d) * k);
-
-    background(scene, rand);
-    for (const step of [72, 66]) {
-      const layer = [];
-      for (let y = 20; y < H + 20; y += step)
-        for (let x = 20; x < W + 20; x += step)
-          layer.push(piece(x + (rand() - .5) * step * .8, y + (rand() - .5) * step * .8));
-      shuffle(layer, rand).forEach(stamp);
-    }
-    targets.forEach(stamp);
-    // a last scatter that tucks around the targets without burying them
-    for (let i = 0; i < 160; i++) {
-      const o = piece(rand() * W, rand() * H);
-      if (clear(o, .36)) stamp(o);
-    }
-    document.getElementById('level').textContent = scene.name;
-    renderList();
-  }
+  const total = () => items.filter(t => found[t.name]).length;
 
   function renderList() {
+    count.textContent = `${total()} / ${items.length}`;
+    tabs.innerHTML = '';
+    GROUPS.forEach((g, i) => {
+      const b = document.createElement('button');
+      const left = items.filter(t => t.group === i && !found[t.name]).length;
+      b.className = (i === tab ? 'on ' : '') + (left ? '' : 'clear');
+      b.textContent = g.icon;
+      b.setAttribute('aria-label', g.name);
+      b.onclick = () => { tab = i; renderList(); };
+      tabs.appendChild(b);
+    });
+    document.getElementById('group').textContent = GROUPS[tab].name;
     list.innerHTML = '';
-    for (const t of targets) {
+    for (const t of items.filter(t => t.group === tab)) {
       const li = document.createElement('li');
-      li.className = state.found.includes(t.n) ? 'found' : '';
-      li.innerHTML = `<img src="${url(t.n)}" alt=""><span>${t.n}</span>`;
+      li.textContent = t.name;
+      li.className = found[t.name] ? 'found' : '';
       list.appendChild(li);
     }
   }
 
   function clamp() {
     const w = stage.clientWidth, h = stage.clientHeight;
-    view.s = Math.min(Math.max(view.s, min), Math.max(min * 6, 1.6));
+    view.s = Math.min(Math.max(view.s, min), Math.max(min * 6, 4));
     const sw = W * view.s, sh = H * view.s;
     view.x = sw <= w ? (w - sw) / 2 : Math.min(0, Math.max(w - sw, view.x));
     view.y = sh <= h ? (h - sh) / 2 : Math.min(0, Math.max(h - sh, view.y));
@@ -132,14 +54,17 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, stage.clientWidth, stage.clientHeight);
     ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.x, dpr * view.y);
-    ctx.drawImage(world, 0, 0, W, H);
-    for (const t of targets) if (state.found.includes(t.n)) ring(t.x, t.y, t.d * .58, '#fff36b');
+    ctx.drawImage(picture, 0, 0, W, H);
+    for (const t of items) if (found[t.name]) {
+      const [x, y, r] = t.spots[found[t.name] - 1] || t.spots[0];
+      ring(x, y, r + 3, '#fff36b');
+    }
     for (const m of marks) ring(m.x, m.y, m.r, m.c);
   }
   function ring(x, y, r, color) {
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.lineWidth = 9; ctx.strokeStyle = 'rgba(40,20,10,.8)'; ctx.stroke();
-    ctx.lineWidth = 5; ctx.strokeStyle = color; ctx.stroke();
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(40,20,10,.8)'; ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = color; ctx.stroke();
   }
 
   function flash(mark, ms) {
@@ -153,7 +78,7 @@
     min = Math.min(w / W, h / H);
     clamp(); draw();
   }
-  function fit() { view.s = Math.max(stage.clientWidth / W, stage.clientHeight / H); view.x = view.y = 0; clamp(); }
+  function fit() { view.s = Math.max(stage.clientWidth / W, stage.clientHeight / H); view.x = (stage.clientWidth - W * view.s) / 2; view.y = 0; clamp(); }
 
   function zoomAt(px, py, factor) {
     const before = view.s;
@@ -165,11 +90,18 @@
 
   function tap(px, py) {
     const x = (px - view.x) / view.s, y = (py - view.y) / view.s;
-    const hit = targets.find(t => !state.found.includes(t.n) &&
-      Math.hypot(t.x - x, t.y - y) <= Math.max(t.d * .46, 20 / view.s));
-    if (!hit) { flash({ x, y, r: 14 / view.s, c: '#ff6b5e' }, 350); return; }
-    state.found.push(hit.n); save(); renderList(); draw();
-    if (state.found.length === targets.length) setTimeout(() => done.hidden = false, 600);
+    let best = null, near = Infinity;
+    for (const t of items) {
+      if (found[t.name]) continue;
+      t.spots.forEach(([sx, sy, r], i) => {
+        const d = Math.hypot(sx - x, sy - y);
+        if (d <= Math.max(r, 18 / view.s) && d < near) { best = { t, i }; near = d; }
+      });
+    }
+    if (!best) { flash({ x, y, r: 14 / view.s, c: '#ff6b5e' }, 350); return; }
+    found[best.t.name] = best.i + 1; tab = best.t.group;
+    save(); renderList(); draw();
+    if (total() === items.length) setTimeout(() => done.hidden = false, 600);
   }
 
   // one finger drags, two fingers pinch, a still touch is a tap
@@ -209,34 +141,32 @@
     const p = at(e); zoomAt(p.x, p.y, Math.exp(-e.deltaY * .0015));
   }, { passive: false });
 
-  function start(level, seed, found = []) {
-    state = { level, seed, found };
-    marks = []; done.hidden = menu.hidden = true;
-    save(); build(); resize(); fit(); draw();
-  }
-
   document.getElementById('more').onclick = () => menu.hidden = !menu.hidden;
   document.getElementById('hint').onclick = () => {
     menu.hidden = true;
-    const t = targets.find(t => !state.found.includes(t.n));
+    const left = items.filter(t => !found[t.name]);
+    const t = left.find(t => t.group === tab) || left[0];
     if (!t) return;
-    view.s = Math.max(view.s, min * 2);
-    view.x = stage.clientWidth / 2 - t.x * view.s; view.y = stage.clientHeight / 2 - t.y * view.s;
+    tab = t.group; renderList();
+    const [x, y] = t.spots[0];
+    view.s = Math.max(view.s, min * 3);
+    view.x = stage.clientWidth / 2 - x * view.s; view.y = stage.clientHeight / 2 - y * view.s;
     clamp();
-    flash({ x: t.x + 35, y: t.y - 25, r: 130, c: '#ffffff' }, 1800);
+    flash({ x: x + 18, y: y - 14, r: 70, c: '#ffffff' }, 1800);
   };
-  document.getElementById('fresh').onclick = () => start(state.level, newSeed());
-  document.getElementById('next').onclick = () => start(state.level + 1, newSeed());
-  new ResizeObserver(() => { if (state) resize(); }).observe(stage);
+  function restart() {
+    found = {}; tab = 0; marks = []; done.hidden = menu.hidden = true;
+    save(); renderList(); fit(); draw();
+  }
+  document.getElementById('over').onclick = restart;
+  document.getElementById('again').onclick = restart;
 
-  Promise.all(names.map(n => new Promise((ok, fail) => {
-    const img = new Image();
-    img.onload = ok; img.onerror = () => fail(new Error(n));
-    img.src = url(n); images[n] = img;
-  }))).then(() => {
-    wctx.scale(1.5, 1.5);
-    const s = load();
-    if (s) start(s.level, s.seed, s.found); else start(0, newSeed());
-    if (state.found.length === targets.length) done.hidden = false;
-  });
+  let ready = false;
+  new ResizeObserver(() => { if (ready) resize(); }).observe(stage);
+  picture.onload = () => {
+    ready = true;
+    renderList(); resize(); fit(); draw();
+    if (total() === items.length) done.hidden = false;
+  };
+  picture.src = 'scene.jpg';
 })();
