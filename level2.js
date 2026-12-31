@@ -239,6 +239,11 @@
   const api = {
     grab: () => null, tap() {}, changed() {}, overlay() {},
     W, sprites, size, draw, renderList, ring, ctx,
+    focus(x, y) {
+      view.s = cover * 3; clamp();
+      view.x = stage.clientWidth / 2 - x / 100 * W * view.s; view.y = stage.clientHeight / 2 - y / 100 * H * view.s;
+      clamp(); draw();
+    },
     get H() { return H; }, get tab() { return tab; }
   };
 
@@ -259,7 +264,7 @@
   if (setup) {
     window.hunt = api;
     const script = document.createElement('script');
-    script.src = 'setup.js';
+    script.src = 'setup.js?' + Date.now();
     script.onload = start;
     document.body.appendChild(script);
   } else start();

@@ -40,6 +40,15 @@
 
   function build() {
     panel.innerHTML = '';
+    const who = document.createElement('div');
+    who.id = 'who';
+    LEVEL.sprites.forEach((s, i) => {
+      const b = document.createElement('button');
+      b.textContent = s.id === 'family' ? 'Us' : s.name;
+      b.onclick = () => { pick = { sprite: i }; build(); api.focus(s.x, s.y); };
+      who.appendChild(b);
+    });
+    panel.appendChild(who);
     const size = document.createElement('label');
     size.textContent = 'Size';
     const range = document.createElement('input');
